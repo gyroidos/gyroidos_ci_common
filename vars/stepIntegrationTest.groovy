@@ -95,7 +95,8 @@ def integrationTestX86(Map target = [:]) {
 		// Negated to be defensive against bugs when adding new HSM types
 		// external_lock: caller already holds the token lock (taken outside its
 		// node block) - must not lock again, lockable resources are not reentrant
-		if (!target.external_lock && !(target.buildtype in ['asan', 'ccmode', 'dev', 'production'])){
+		// test runs that only differ in test options (e.g. dev-pkcs11 on the dev image) need no lock
+		if (!target.external_lock && !(srcBuild in ['asan', 'ccmode', 'dev', 'production'])){
 			echo "Acquiring lock '${target.buildtype}' for integration test"
 			lock(target.buildtype) {
 				runActualTest()
@@ -145,6 +146,7 @@ def call(Map target) {
 	// gyroid_arch: GyroidOS architecture, used to determine manifest
 	// gyroid_machine: GyroidOS machine type, used to determine manifest
 	// buildtype: Type of image to build
+	// artifact_buildtype: buildtype of the image to test, if it differs from buildtype (the name of the test run)
 	// selector: Build selector for CopyArtifact step
 	// schsm_serial: serial of test schsm
 	// schsm_pin: Pin of test schsm
