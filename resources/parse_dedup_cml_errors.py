@@ -12,6 +12,11 @@ later pipeline stage can aggregate the results of all test jobs: --merge takes
 those per-job JSON files and prints only faults that did NOT occur in every
 job (uniform faults are visible in each per-job report anyway).
 
+If the log dir does not exist (the test died before fetching logs), --json-out
+still writes a report, marked "logs_missing": true. --merge names those jobs
+and leaves them out of the comparison, so a job without logs neither vanishes
+silently nor turns every common fault into a "not in all jobs" fault.
+
 Exit codes: 0 = no un-allowlisted errors, 1 = errors found (in merge mode:
 faults that did not occur in all jobs), 2 = usage, allowlist or input problem.
 The CI marks the stage UNSTABLE on any nonzero exit.
@@ -130,6 +135,7 @@ def print_severity_table(sev_counts):
 def merge_reports(paths):
     """Summarize per-job JSON reports, hiding faults common to all jobs."""
     jobs = []
+    no_logs = []     # jobs whose test produced no logs to compare
     by_fault = {}    # fault key -> {job: occurrence count}
     sev_counts = {}  # job -> {"ERROR": messages, "FATAL": messages}
     for p in paths:
@@ -141,6 +147,9 @@ def merge_reports(paths):
         except (OSError, ValueError, KeyError, TypeError) as e:
             print(f"ERROR: cannot read per-job report {p}: {e}", file=sys.stderr)
             return 2
+        if data.get("logs_missing"):
+            no_logs.append(job)
+            continue
         jobs.append(job)
         counts = sev_counts.setdefault(job, {"ERROR": 0, "FATAL": 0})
         for key, count in faults:
@@ -149,6 +158,9 @@ def merge_reports(paths):
                 sev = "FATAL" if line.startswith("<FATAL>") else "ERROR"
                 counts[sev] += count
 
+    if no_logs:
+        print(f"WARNING: no CML logs from: {', '.join(sorted(no_logs))} "
+              "(not part of the comparison)")
     if not jobs:
         print("No per-job CML error reports found - nothing to summarize")
         return 0
@@ -181,10 +193,14 @@ def merge_reports(paths):
     return 1 if differing else 0
 
 
-def write_json(path, job_name, faults):
+def write_json(path, job_name, faults, logs_missing=False):
     data = {"job": job_name,
             "faults": [{"lines": list(key), "timestamps": timestamps}
                        for key, timestamps in faults.items()]}
+    if logs_missing:
+        data["logs_missing"] = True
+    # out-<job>/ does not exist yet if the test fetched no logs
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=1))
 
 
@@ -213,6 +229,9 @@ def main():
     if bool(args.json_out) != bool(args.job_name):
         parser.error("--json-out and --job-name must be used together")
     if not args.log_dir.is_dir():
+        if args.json_out:
+            # keeps the job visible in the --merge summary
+            write_json(args.json_out, args.job_name, {}, logs_missing=True)
         print(f"ERROR: log dir {args.log_dir} does not exist", file=sys.stderr)
         return 2
 

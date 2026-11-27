@@ -1,7 +1,8 @@
 // Cross-job summary
 //
-// Every CML test stage archives its deduplicated faults as out-<buildtype>/cml_errors.json
-// (written by parse_dedup_cml_errors.py in stepIntegrationTest). This step collects
+// Every CML test pass archives its deduplicated faults as out-<buildtype>[-<pass>]/cml_errors.json
+// (written by parse_dedup_cml_errors.py in stepIntegrationTest; dev runs the passes
+// "soft" and "pkcs11"). This step collects
 // those reports from the current build and prints the faults that did NOT occur in
 // all test jobs; uniform faults are visible in every per-job report anyway.
 
